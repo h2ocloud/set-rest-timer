@@ -1,5 +1,5 @@
 /**
- * 離線版面驗證：把每一個狀態的畫面在 Node 裡確定性地渲染出來，並用 pretext
+ * 離線版面驗證：把每一個畫面在 Node 裡確定性地渲染出來，並用 pretext
  * 逐行量測像素寬度與折行數。
  *
  * 為什麼需要這支：
@@ -8,69 +8,42 @@
  * 2. 模擬器 v0.7.1 起「即使超出容器也不畫捲軸」，所以**爆版在模擬器上看不出來**。
  *    真機會長出捲軸（那個角落像素點），只能靠這裡的寬度／行數斷言擋掉。
  *
- * 跑法：
- *   npx esbuild tools/preview.ts --bundle --platform=node --format=esm --outfile=/tmp/preview.mjs
- *   node /tmp/preview.mjs
+ * 跑法：`npm run check`
  */
 
 import { getTextWidth, measureTextWrap } from '@evenrealities/pretext'
 import { INNER_W, SPACE_W, padLines } from '../src/layout'
-import { viewFor, type Snapshot, type State } from '../src/screen'
-import {
-  DEFAULT_ROUTINES, newSession, normalizeSettings, nextCursor, prevCursor, totalSets, summarize,
-  type Routine, type Session,
-} from '../src/workout'
+import { viewFor, MAIN_LINES, type Snapshot, type State } from '../src/screen'
+import { normalizeSettings, clampRest, REST_DEFAULT, REST_MIN, REST_MAX } from '../src/settings'
 
-const MAIN_LINES = 4
 /** 模擬器 v0.7.1 起限制文字容器 999 bytes */
 const BYTE_LIMIT = 999
 
-const routine: Routine = DEFAULT_ROUTINES[0]
 const T0 = Date.UTC(2026, 7, 8, 10, 21, 0)
-
-function sessionAt(ex: number, set: number, logs: number, endedAt: number | null = null): Session {
-  const s = newSession(routine)
-  s.startedAt = T0 - 21 * 60_000
-  s.cursor = { ex, set }
-  s.endedAt = endedAt
-  s.logs = Array.from({ length: logs }, (_, i) => ({
-    ex: 0, set: i, reps: 8, weight: 60, at: T0 - (logs - i) * 150_000, restMs: 118_000 + i * 900,
-  }))
-  return s
-}
 
 function snap(over: Partial<Snapshot> & { state: State }): Snapshot {
   return {
     now: T0,
-    routine,
-    session: sessionAt(0, 2, 2),
+    restSeconds: 120,
     restEndsAt: 0,
-    restTotalMs: 0,
-    restLeftMs: 0,
     overFrom: 0,
-    hint: '',
     ...over,
   }
 }
 
 const CASES: Array<[string, Snapshot]> = [
-  ['IDLE 冷啟動', snap({ state: 'IDLE', session: null })],
-  ['IDLE 可續跑', snap({ state: 'IDLE' })],
-  ['WORK', snap({ state: 'WORK' })],
-  ['WORK + 進場提示', snap({ state: 'WORK', hint: 'TAP = SET DONE' })],
-  ['WORK + 超休', snap({ state: 'WORK', overFrom: T0 - 84_000 })],
-  ['REST 階段A 剩 1:28', snap({ state: 'REST', restEndsAt: T0 + 88_000, restTotalMs: 120_000 })],
-  ['REST 階段A 剩 0:44', snap({ state: 'REST', restEndsAt: T0 + 44_000, restTotalMs: 120_000 })],
-  ['REST 階段B 剩 0:07 相位亮', snap({ state: 'REST', now: T0, restEndsAt: T0 + 7_000, restTotalMs: 120_000 })],
-  ['REST 階段B 剩 0:07 相位暗', snap({ state: 'REST', now: T0 + 1_000, restEndsAt: T0 + 8_000, restTotalMs: 120_000 })],
-  ['HOLD 暫停', snap({ state: 'HOLD', restLeftMs: 88_000, restTotalMs: 120_000 })],
-  ['ALERT 相位亮', snap({ state: 'ALERT', now: T0 })],
-  ['ALERT 相位暗', snap({ state: 'ALERT', now: T0 + 1_000 })],
-  ['DONE 總結', snap({ state: 'DONE', session: sessionAt(3, 2, 15, T0) })],
-  ['自體重動作', snap({
-    state: 'WORK',
-    session: (() => { const s = sessionAt(2, 0, 9); return s })(),
-  })],
+  ['READY 待命', snap({ state: 'READY' })],
+  ['READY + 超休（提示沒被理會）', snap({ state: 'READY', overFrom: T0 - 84_000 })],
+  ['READY 長休息設定 3:00', snap({ state: 'READY', restSeconds: 180 })],
+  ['REST 階段A 剩 1:28', snap({ state: 'REST', restEndsAt: T0 + 88_000 })],
+  ['REST 階段A 剩 0:44', snap({ state: 'REST', restEndsAt: T0 + 44_000 })],
+  ['REST 階段A 剩 0:11（進條前最後一格）', snap({ state: 'REST', restEndsAt: T0 + 11_000 })],
+  ['REST 階段B 剩 0:07 相位亮', snap({ state: 'REST', now: T0, restEndsAt: T0 + 7_000 })],
+  ['REST 階段B 剩 0:07 相位暗', snap({ state: 'REST', now: T0 + 1_000, restEndsAt: T0 + 8_000 })],
+  ['ALERT 相位亮', snap({ state: 'ALERT', restEndsAt: T0 })],
+  ['ALERT 相位暗', snap({ state: 'ALERT', now: T0 + 1_000, restEndsAt: T0 })],
+  ['READY 最短休息 0:10', snap({ state: 'READY', restSeconds: REST_MIN })],
+  ['REST 最長休息 10:00', snap({ state: 'REST', restSeconds: REST_MAX, restEndsAt: T0 + 600_000 })],
 ]
 
 const MAX_LINE_PX = INNER_W - SPACE_W
@@ -124,49 +97,55 @@ for (const [title, s] of CASES) {
   checkBox('foot', v.foot, 1)
 }
 
-console.log(`\n${CASES.length} 個狀態渲染完成，版面違規 ${failures} 項`)
+console.log(`\n${CASES.length} 個畫面渲染完成，版面違規 ${failures} 項`)
 
-// ---------- 資料層自我檢查 ----------
+// ---------- 設定層自我檢查 ----------
 //
-// companion 的編輯 UI 在模擬器上點不到（自動化 API 只能對眼鏡送手勢，沒有 webview 輸入），
-// 所以至少把它底下的資料層——正規化、游標推進、統計——在這裡跑過一遍。
+// companion 的輸入在模擬器上點不到（自動化 API 只能對眼鏡送手勢，沒有 webview 輸入），
+// 所以至少把它底下的設定層——正規化與夾範圍——在這裡跑過一遍。
 
-console.log('\n--- 資料層 ---')
+console.log('\n--- 設定層 ---')
 let dataFails = 0
 function check(name: string, ok: boolean, detail = '') {
   if (!ok) { dataFails++; console.log(`  FAIL  ${name}  ${detail}`) }
   else console.log(`  ok    ${name}${detail ? '  ' + detail : ''}`)
 }
 
-const fresh = normalizeSettings(null)
-check('無設定 → 內建三份課表', fresh.routines.length === 3 && fresh.activeRoutineId === 'push')
+check('無設定 → 預設 90 秒', normalizeSettings(null).restSeconds === REST_DEFAULT)
+check('版號一律標成 2', normalizeSettings({ restSeconds: 60 }).version === 2)
+check('舊 v1 課表格式讀進來 → 退回預設', normalizeSettings({ version: 1, routines: [] }).restSeconds === REST_DEFAULT)
+check('太小夾到下限', clampRest(0) === REST_MIN && clampRest(-5) === REST_MIN, String(clampRest(0)))
+check('太大夾到上限', clampRest(99999) === REST_MAX, String(clampRest(99999)))
+check('非數字退回預設', clampRest('abc') === REST_DEFAULT && clampRest(undefined) === REST_DEFAULT)
+check('小數四捨五入', clampRest(90.4) === 90 && clampRest(90.6) === 91)
 
-const junk = normalizeSettings({
-  routines: [{ id: 'x', name: '推 day!!', exercises: [{ name: '臥推 bench-press', sets: 999, reps: -4, weight: 'abc', rest: 99999 }] }],
-  activeRoutineId: 'nope',
-})
-const je = junk.routines[0].exercises[0]
-check('壞資料夾到合法範圍', je.sets === 20 && je.reps === 1 && je.weight === 0 && je.rest === 600,
-  JSON.stringify(je))
-check('非 ASCII 名稱被濾掉', /^[A-Z0-9 +\-/.]+$/.test(je.name) && /^[A-Z0-9 +\-/.]+$/.test(junk.routines[0].name),
-  `${junk.routines[0].name} / ${je.name}`)
-check('活躍課表 id 不存在時退回第一份', junk.activeRoutineId === 'x')
+// ---------- 狀態機自我檢查 ----------
+//
+// 三個狀態、一個手勢、兩條時間邊。全部是純計算，不需要 bridge。
 
-// 游標走完整份課表，序號要連續且剛好等於總組數
-let c: ReturnType<typeof nextCursor> = { ex: 0, set: 0 }
-const seen: string[] = []
-while (c) { seen.push(`${c.ex}.${c.set}`); c = nextCursor(routine, c) }
-check('游標走完整份課表', seen.length === totalSets(routine), `${seen.length} / ${totalSets(routine)}`)
-check('游標序號不重複', new Set(seen).size === seen.length)
-check('prevCursor 在起點停住', JSON.stringify(prevCursor(routine, { ex: 0, set: 0 })) === '{"ex":0,"set":0}')
-check('prevCursor 跨動作往回', JSON.stringify(prevCursor(routine, { ex: 1, set: 0 })) === '{"ex":0,"set":4}')
+console.log('\n--- 狀態機 ---')
+const ALERT_MS = 12_000
 
-const done = sessionAt(3, 2, 15, T0)
-const sum = summarize(done, T0)
-check('總結：組數', sum.sets === 15)
-check('總結：訓練量 = Σ 次數×重量', sum.volume === 15 * 8 * 60, String(sum.volume))
-check('總結：時長取 endedAt - startedAt', sum.duration === 21 * 60_000, String(sum.duration))
-check('總結：平均休息只算有休過的', Math.round(sum.avgRest / 1000) === 124, String(Math.round(sum.avgRest / 1000)))
+/** 跟 main.ts 的 catchUp() 同構，用來在 Node 裡驗時間驅動的兩條邊 */
+function catchUp(st: { state: State; restEndsAt: number; overFrom: number }, now: number) {
+  if (st.state === 'REST' && st.restEndsAt > 0 && now >= st.restEndsAt) st.state = 'ALERT'
+  if (st.state === 'ALERT' && now - st.restEndsAt >= ALERT_MS) { st.overFrom = st.restEndsAt; st.state = 'READY' }
+  return st
+}
 
-console.log(`\n資料層檢查 ${dataFails} 項失敗`)
+const a = catchUp({ state: 'REST', restEndsAt: T0, overFrom: 0 }, T0 + 1)
+check('過了 deadline → ALERT', a.state === 'ALERT')
+
+const b = catchUp({ state: 'REST', restEndsAt: T0, overFrom: 0 }, T0 - 1)
+check('還沒到 deadline → 留在 REST', b.state === 'REST')
+
+// 心跳被掛起 7 分 19 秒（QA-09 實測的數字）之後的第一次 catchUp
+const c = catchUp({ state: 'REST', restEndsAt: T0, overFrom: 0 }, T0 + 439_000)
+check('心跳掛起 7:19 後一次補完 REST→ALERT→READY', c.state === 'READY' && c.overFrom === T0)
+check('超休從應該結束的那刻起算', Math.round((T0 + 439_000 - c.overFrom) / 1000) === 439)
+
+const d = catchUp({ state: 'ALERT', restEndsAt: T0, overFrom: 0 }, T0 + ALERT_MS - 1)
+check('提示未滿 12 秒不收斂', d.state === 'ALERT' && d.overFrom === 0)
+
+console.log(`\n設定層／狀態機檢查 ${dataFails} 項失敗`)
 process.exit(failures + dataFails ? 1 : 0)

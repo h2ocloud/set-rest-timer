@@ -95,7 +95,7 @@ export function bar(fraction: number): string {
 /**
  * 補滿到固定行數。
  *
- * main 永遠是 4 行、槽位固定：第 2 行永遠是主資訊、第 4 行永遠是「下一步」。
+ * main 永遠是 3 行、槽位固定：第 1 行只放閃爍橫列、第 2 行永遠是主資訊、第 3 行是次要資訊。
  * 內容行數一變整塊就上下跳，戴著看的時候眼睛得反覆重新對焦（EvenVocab 的教訓）。
  */
 export function padLines(lines: string[], total: number): string {
