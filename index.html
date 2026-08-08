@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no" />
+    <title>EvenLift</title>
+    <style>
+      /* 點陣終端感：等寬、方角、細線、磷光綠。字型全走系統內建，不外連 CDN。 */
+      :root {
+        --bg: #080A08;
+        --panel: #0E120E;
+        --line: #1C3524;
+        --fg: #C6EFD2;
+        --dim: #5C7A66;
+        --glow: #4DE07A;
+        --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Roboto Mono", monospace;
+      }
+      html, body {
+        margin: 0;
+        min-height: 100%;
+        background: var(--bg);
+        color: var(--fg);
+        font: 14px/1.5 var(--mono);
+        /* Kill WebView zoom + iOS auto-sizing + rubber-band scroll. */
+        touch-action: manipulation;
+        -webkit-text-size-adjust: 100%;
+        overscroll-behavior: none;
+      }
+      #app { display: flex; min-height: 100%; }
+      .term {
+        margin: auto;
+        width: 100%;
+        max-width: 680px;
+        padding: 16px;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .row { display: flex; justify-content: space-between; align-items: baseline; }
+      .brand { color: var(--glow); letter-spacing: 0.22em; font-size: 13px; }
+      .dim { color: var(--dim); font-size: 11px; letter-spacing: 0.12em; }
+
+      /* 課表分頁 */
+      .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+      .tab {
+        appearance: none;
+        border: 1px solid var(--line);
+        border-radius: 0;
+        background: var(--panel);
+        color: var(--fg);
+        font: inherit;
+        font-size: 12px;
+        letter-spacing: 0.12em;
+        padding: 8px 12px;
+        cursor: pointer;
+      }
+      .tab.on { background: var(--glow); border-color: var(--glow); color: #06120A; }
+      .tab.add { color: var(--dim); padding: 8px 14px; }
+      .tab:disabled { opacity: 0.35; cursor: not-allowed; }
+
+      /* 課表編輯表格 */
+      .card { border: 1px solid var(--line); background: var(--panel); padding: 8px; }
+      .thead, .trow {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 3.2em 3.2em 3.6em 4em 1.8em;
+        gap: 4px;
+        align-items: center;
+      }
+      .thead { color: var(--dim); font-size: 10px; letter-spacing: 0.1em; padding: 2px 0 6px; }
+      .thead .cnum { text-align: center; }
+      .trow + .trow { margin-top: 4px; }
+      .inp {
+        appearance: none;
+        width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+        border: 1px solid var(--line);
+        border-radius: 0;
+        background: #0A0E0A;
+        color: var(--fg);
+        font: inherit;
+        font-size: 12px;
+        padding: 7px 6px;
+      }
+      .inp:focus { outline: none; border-color: var(--glow); }
+      input.cnum { text-align: center; }
+      /* 拿掉 number input 的上下箭頭，指頭點得到的面積比較重要 */
+      .inp[type=number] { -moz-appearance: textfield; }
+      .inp[type=number]::-webkit-outer-spin-button,
+      .inp[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+      .del {
+        appearance: none;
+        border: 1px solid var(--line);
+        border-radius: 0;
+        background: transparent;
+        color: var(--dim);
+        font: inherit;
+        font-size: 12px;
+        padding: 7px 0;
+        cursor: pointer;
+      }
+      .del:active { color: var(--glow); border-color: var(--glow); }
+
+      .btn {
+        appearance: none;
+        border: 1px solid var(--line);
+        border-radius: 0;
+        background: var(--panel);
+        color: var(--fg);
+        font: inherit;
+        font-size: 14px;
+        letter-spacing: 0.16em;
+        padding: 13px 0;
+        cursor: pointer;
+      }
+      .btn.sm { font-size: 12px; padding: 9px 0; letter-spacing: 0.12em; }
+      .btn.wide { width: 100%; margin-top: 8px; }
+      .btn:active { border-color: var(--glow); }
+      .grid4 { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 6px; }
+
+      /* 眼鏡鏡像 */
+      .stage { position: relative; }
+      .badge {
+        position: absolute;
+        top: -1px;
+        right: 0;
+        padding: 2px 8px;
+        border: 1px solid var(--line);
+        border-bottom: 0;
+        background: var(--panel);
+        color: var(--glow);
+        font-size: 10px;
+        letter-spacing: 0.18em;
+      }
+      .mirror {
+        margin: 0;
+        min-height: 150px;
+        padding: 14px 10px;
+        box-sizing: border-box;
+        background: #050705;
+        border: 1px solid var(--line);
+        color: var(--glow);
+        font: inherit;
+        font-size: 10px;
+        line-height: 1.6;
+        white-space: pre;
+        overflow-x: auto;
+      }
+
+      .note {
+        margin: 0;
+        color: var(--dim);
+        font-size: 11px;
+        line-height: 1.9;
+        border-top: 1px dashed var(--line);
+        padding-top: 10px;
+      }
+      .note b { color: var(--fg); font-weight: 400; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
