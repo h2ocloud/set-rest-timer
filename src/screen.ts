@@ -12,6 +12,7 @@
  */
 
 import { center, row, bar, fullRow, mmss, clockText } from './layout'
+import { t, type Lang } from './i18n'
 
 export type State = 'READY' | 'REST' | 'ALERT'
 
@@ -31,6 +32,8 @@ export interface Snapshot {
   restEndsAt: number
   /** 超休起算時刻（＝被忽略掉的那個 restEndsAt）；0 = 沒有超休 */
   overFrom: number
+  /** 顯示語言。放進快照而不是讀全域，畫面才留得住「同一輸入必得同一輸出」 */
+  lang: Lang
 }
 
 /** main 的固定行數 */
@@ -48,8 +51,9 @@ function lit(now: number): boolean {
 }
 
 export function viewFor(s: Snapshot): View {
+  const L = t(s.lang)
   const clock = clockText(new Date(s.now))
-  const restRow = row(`REST ${mmss(s.restSeconds * 1000)}`, '', clock)
+  const restRow = row(`${L.rest} ${mmss(s.restSeconds * 1000)}`, '', clock)
 
   if (s.state === 'ALERT') {
     // 發亮面積從整場最低跳到整場最高：head/foot 整條常亮提供面積，
@@ -57,7 +61,7 @@ export function viewFor(s: Snapshot): View {
     const flash = lit(s.now) ? fullRow() : ''
     return {
       head: fullRow(),
-      lines: [flash, center('>>   GO   <<'), flash],
+      lines: [flash, center(L.go), flash],
       foot: fullRow(),
     }
   }
@@ -82,11 +86,11 @@ export function viewFor(s: Snapshot): View {
 
   // READY
   const over = s.overFrom
-    ? `REST OVER +${mmss(Math.floor((s.now - s.overFrom) / OVER_STEP_MS) * OVER_STEP_MS)}`
+    ? `${L.restOver} +${mmss(Math.floor((s.now - s.overFrom) / OVER_STEP_MS) * OVER_STEP_MS)}`
     : ''
   return {
     head: '',
-    lines: ['', center('TAP WHEN SET DONE'), center(over)],
+    lines: ['', center(L.tapWhenDone), center(over)],
     foot: restRow,
   }
 }

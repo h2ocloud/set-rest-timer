@@ -12,10 +12,11 @@
 │                                                                          │
 │   index.html ──► src/main.ts                                             │
 │                    │                                                     │
-│                    ├─ settings.ts   一個值：restSeconds（KV ↔ localStorage）│
+│                    ├─ settings.ts   restSeconds + lang（KV ↔ localStorage）│
+│                    ├─ i18n.ts       zh-TW / en 兩份字串表 + 語言解析        │
 │                    ├─ screen.ts     純函式：狀態快照 → 三個字串            │
 │                    ├─ layout.ts     LVGL 排版（pretext 量測像素寬）        │
-│                    └─ companion.ts  手機頁：秒數選擇器 + 眼鏡鏡像          │
+│                    └─ companion.ts  手機頁：秒數/語言選擇器 + 眼鏡鏡像      │
 │                    │                                                     │
 │                    ▼                                                     │
 │              even_hub_sdk bridge                                         │
@@ -39,6 +40,10 @@
 | `companion.ts` | 手機頁 | 203 → **97**（表格編輯器 → 秒數選擇器） |
 | ~~`bigdigit.ts`~~ | — | 70 → **0**（刪除，見 §6） |
 | **合計** | | **1 326 → 636（−52%）** |
+
+v0.3.0 只加一個模組：`i18n.ts`（兩份字串表 + `t()` + 語言解析）。
+`screen.ts` 的 `Snapshot` 多一個 `lang` 欄位，其餘模組只是改成從 `t()` 取字。
+**語言不進狀態機**——它不影響任何轉移、幾何或時間常數，只決定 `View` 裡的字。
 
 ---
 

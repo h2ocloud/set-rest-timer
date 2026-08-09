@@ -9,6 +9,7 @@ import { SCREEN_W, PAD, boxHeight, padLines, mmss } from './layout'
 import { loadSettings, saveSettings, type Settings } from './settings'
 import { viewFor, MAIN_LINES, type State, type View } from './screen'
 import { mountCompanion } from './companion'
+import { resolveLang, type Lang, type LangPref } from './i18n'
 
 /**
  * EvenLift — 組間休息計時，跑在 Even Realities G2 上。
@@ -25,6 +26,9 @@ import { mountCompanion } from './companion'
  *    倒數一律用絕對 deadline，並在每個輸入之前先 catchUp()。
  *
  * 全程零外部請求：設定存本機、計時器在前端跑，飛航模式下功能完全相同。
+ *
+ * v0.3.0 補上中英雙語（`app.json` 從第一版就宣告 en/zh，但字串是寫死的）。
+ * 語言只影響字，不影響狀態機、幾何與時間常數，所以它只出現在 `render()` 的快照裡。
  */
 
 // ---------- 幾何 ----------
@@ -44,6 +48,8 @@ const TICK_MS = 200        // 單一心跳；推送另有去重把關，5 Hz 不
 const ALERT_MS = 12_000    // 到點提示自動收斂前的持續時間
 
 let settings: Settings
+/** 解析後的顯示語言（不是偏好；`auto` 已經在這裡被解成 zh 或 en 了） */
+let lang: Lang = 'en'
 let state: State = 'READY'
 
 /** 休息應該結束的牆鐘時刻（絕對時間，不是剩餘毫秒累減） */
@@ -108,7 +114,7 @@ function push(containerID: 1 | 2 | 3, containerName: string, content: string) {
 let onCompanion: ((v: View, state: State, settings: Settings) => void) | null = null
 
 function render() {
-  const v = viewFor({ state, now: Date.now(), restSeconds: settings.restSeconds, restEndsAt, overFrom })
+  const v = viewFor({ state, now: Date.now(), restSeconds: settings.restSeconds, restEndsAt, overFrom, lang })
   push(1, 'head', v.head)
   push(2, 'main', padLines(v.lines, MAIN_LINES))
   push(3, 'foot', v.foot)
@@ -222,17 +228,30 @@ window.addEventListener('beforeunload', cleanup)
 // ---------- 手機端 companion ----------
 
 settings = await loadSettings(bridge)
+lang = resolveLang(settings.lang)
+document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en'
 
-const companion = mountCompanion(document.querySelector<HTMLDivElement>('#app')!, {
+const root = document.querySelector<HTMLDivElement>('#app')!
+
+const actions = {
   tap,
   setRest(seconds: number) {
     settings = { ...settings, restSeconds: seconds }
     void saveSettings(bridge, settings)
     render()
   },
-})
+  setLang(pref: LangPref) {
+    settings = { ...settings, lang: pref }
+    void saveSettings(bridge, settings)
+    lang = resolveLang(pref)
+    document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en'
+    // 整頁重建 → 上一份 updater 指向的節點已經不在文件裡，一定要換成新的
+    onCompanion = mountCompanion(root, lang, actions)
+    render()
+  },
+}
 
-onCompanion = companion
+onCompanion = mountCompanion(root, lang, actions)
 
 // 心跳最後才啟動：settings 就緒之後才讓狀態機開始跑
 ticker = window.setInterval(tick, TICK_MS)

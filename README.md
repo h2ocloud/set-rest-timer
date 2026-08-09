@@ -10,6 +10,25 @@
 
 ---
 
+## v0.3.0 — 中英雙語（把 `app.json` 的宣告補實）
+
+`app.json` 從第一版就寫著 `supported_languages: ["en", "zh"]`，但字串是寫死的：
+眼鏡端全是英文、手機端全是中文，**兩種語言各只有一半**。這一版把字串抽成
+`src/i18n.ts`（兩份表 + 一個 `t()`，沒有 i18n 套件），兩個介面都補齊。
+
+- **語言怎麼決定**：`?lang=` 覆寫（QA／截圖用）→ 手機頁選的偏好 → 系統語言 → 英文。
+  ⚠️ **SDK 沒有 locale API**（0.0.13 的 `index.d.ts` 只有 `UserInfo.country`＝帳號國別，
+  不是 UI 語言），所以「系統語言」只能問 WebView 的 `navigator.language`；
+  手機頁另外給了 `AUTO / 中文 / EN` 三顆按鈕，存在既有的設定裡。
+- **不能只換字串**：眼鏡字型是比例字型，實測 pretext ——中日韓字 20px、ASCII 大寫約 14px、
+  空白 5px。同一句話換個語言，寬度與折行都會變，所以 `npm run check`
+  **兩種語言各跑一遍全部畫面**的像素／行數斷言。
+- **眼鏡端字元受限**：G2 字型缺 emoji 與大部分符號，而且缺字是**整行消失**不是豆腐字。
+  `npm run check` 會逐字檢查眼鏡端字串只含 ASCII 可見字元與中日韓字。
+- 功能沒有變動：狀態機、幾何、時間常數、手勢都和 v0.2.0 一模一樣。
+
+---
+
 ## v0.2.0 — 這一版是「刪」出來的
 
 v0.1.0 上架後 Howard 實際戴著用過，回饋只有一句：**「組間休息那個有點太複雜，簡化一點。」**
@@ -41,13 +60,13 @@ v0.1.0 上架後 Howard 實際戴著用過，回饋只有一句：**「組間休
 ```bash
 npm install
 npm run dev        # Vite :5176
-npm run check      # tsc + 12 個畫面的版面像素量測 + 12 條設定層／狀態機斷言
+npm run check      # tsc + 12 個畫面 × 2 語言的版面像素量測 + 設定層／語言／狀態機斷言
 ```
 
-模擬器：
+模擬器（`?lang=` 可以指定語言，手機頁的按鈕在模擬器上點不到）：
 
 ```bash
-npx evenhub-simulator http://localhost:5176 --automation-port 9803
+npx evenhub-simulator "http://localhost:5176/?lang=en" --automation-port 9803
 ```
 
 實機側載：`npx evenhub qr --url http://<內網 IP>:5176`，手機用 Even app 掃 QR。
@@ -69,8 +88,9 @@ npx evenhub-simulator http://localhost:5176 --automation-port 9803
 **主動線是一組一個 tap**：到點提示 12 秒後自己收，不需要按掉。
 休息中 tap 是捷徑（提早上場），不是必經。
 
-唯一的設定是**休息幾秒**，在手機 companion 頁：五個預設鈕（0:45 / 1:00 / 1:30 / 2:00 / 3:00）
-加一個自訂輸入框。更衣室裡只要做這一步。
+唯一會改變行為的設定是**休息幾秒**，在手機 companion 頁：五個預設鈕
+（0:45 / 1:00 / 1:30 / 2:00 / 3:00）加一個自訂輸入框。更衣室裡只要做這一步。
+同一頁下方另有語言（`AUTO / 中文 / EN`），只換字不改行為，預設跟隨手機系統語言。
 
 ---
 
@@ -167,8 +187,9 @@ app 不在前景時會**整個掛起**。本版實測畫面停格 28.5 秒之後
 | `src/main.ts` | 狀態機（3 狀態 / 1 手勢）、心跳、事件解析、推送佇列、開機流程 |
 | `src/screen.ts` | **純函式**：狀態快照 → head/main/foot 三個字串 |
 | `src/layout.ts` | LVGL 排版工具（置中、三段對齊、進度條、全寬橫列），寬度全走 `pretext` |
-| `src/settings.ts` | 唯一的設定值 `restSeconds`：正規化、夾範圍、KV 讀寫 |
-| `src/companion.ts` | 手機端：休息秒數選擇器、TAP 鈕、眼鏡鏡像 |
+| `src/settings.ts` | 設定 `restSeconds` / `lang`：正規化、夾範圍、KV 讀寫 |
+| `src/i18n.ts` | zh-TW / en 兩份字串表、`t()`、語言解析（`?lang=` → 偏好 → 系統 → en） |
+| `src/companion.ts` | 手機端：休息秒數選擇器、語言選擇器、TAP 鈕、眼鏡鏡像 |
 | `tools/preview.ts` | 離線渲染 + 像素量測 + 狀態機斷言（`npm run check`），補模擬器的兩個盲點 |
 
 ## 文件

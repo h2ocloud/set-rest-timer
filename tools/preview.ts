@@ -15,6 +15,7 @@ import { getTextWidth, measureTextWrap } from '@evenrealities/pretext'
 import { INNER_W, SPACE_W, padLines } from '../src/layout'
 import { viewFor, MAIN_LINES, type Snapshot, type State } from '../src/screen'
 import { normalizeSettings, clampRest, REST_DEFAULT, REST_MIN, REST_MAX } from '../src/settings'
+import { t, langFromTag, normalizeLangPref, type Lang } from '../src/i18n'
 
 /** 模擬器 v0.7.1 起限制文字容器 999 bytes */
 const BYTE_LIMIT = 999
@@ -27,6 +28,7 @@ function snap(over: Partial<Snapshot> & { state: State }): Snapshot {
     restSeconds: 120,
     restEndsAt: 0,
     overFrom: 0,
+    lang: 'en',
     ...over,
   }
 }
@@ -88,16 +90,23 @@ function frame(title: string, head: string, mainBox: string, foot: string) {
   console.log('+' + '-'.repeat(W) + '+')
 }
 
-for (const [title, s] of CASES) {
-  const v = viewFor(s)
-  const mainBox = padLines(v.lines, MAIN_LINES)
-  frame(title, v.head, mainBox, v.foot)
-  checkBox('head', v.head, 1)
-  checkBox('main', mainBox, MAIN_LINES)
-  checkBox('foot', v.foot, 1)
+// 兩種語言各跑一遍全部畫面。中文字數少但每字 20px、英文字多但每字 ~14px，
+// 兩邊的折行結果不能互相推論 —— 這就是 v0.3.0 唯一有意義的版面驗證。
+const LANGS: Lang[] = ['zh', 'en']
+
+for (const lang of LANGS) {
+  console.log(`\n########## 語言 ${lang} ##########`)
+  for (const [title, s] of CASES) {
+    const v = viewFor({ ...s, lang })
+    const mainBox = padLines(v.lines, MAIN_LINES)
+    frame(`[${lang}] ${title}`, v.head, mainBox, v.foot)
+    checkBox(`[${lang}] head`, v.head, 1)
+    checkBox(`[${lang}] main`, mainBox, MAIN_LINES)
+    checkBox(`[${lang}] foot`, v.foot, 1)
+  }
 }
 
-console.log(`\n${CASES.length} 個畫面渲染完成，版面違規 ${failures} 項`)
+console.log(`\n${CASES.length} 個畫面 × ${LANGS.length} 種語言 = ${CASES.length * LANGS.length} 張渲染完成，版面違規 ${failures} 項`)
 
 // ---------- 設定層自我檢查 ----------
 //
@@ -112,12 +121,47 @@ function check(name: string, ok: boolean, detail = '') {
 }
 
 check('無設定 → 預設 90 秒', normalizeSettings(null).restSeconds === REST_DEFAULT)
+check('無設定 → 語言跟隨系統', normalizeSettings(null).lang === 'auto')
+check('舊 v2 設定沒有 lang → auto，休息秒數不動',
+  normalizeSettings({ version: 2, restSeconds: 120 }).lang === 'auto'
+  && normalizeSettings({ version: 2, restSeconds: 120 }).restSeconds === 120)
+check('看不懂的語言值退回 auto', normalizeLangPref('ja') === 'auto' && normalizeLangPref(null) === 'auto')
+check('認得的語言值原樣留著', normalizeLangPref('zh') === 'zh' && normalizeLangPref('en') === 'en')
 check('版號一律標成 2', normalizeSettings({ restSeconds: 60 }).version === 2)
 check('舊 v1 課表格式讀進來 → 退回預設', normalizeSettings({ version: 1, routines: [] }).restSeconds === REST_DEFAULT)
 check('太小夾到下限', clampRest(0) === REST_MIN && clampRest(-5) === REST_MIN, String(clampRest(0)))
 check('太大夾到上限', clampRest(99999) === REST_MAX, String(clampRest(99999)))
 check('非數字退回預設', clampRest('abc') === REST_DEFAULT && clampRest(undefined) === REST_DEFAULT)
 check('小數四捨五入', clampRest(90.4) === 90 && clampRest(90.6) === 91)
+
+// ---------- 語言 ----------
+
+console.log('\n--- 語言 ---')
+
+check('zh-TW / zh-Hant-TW / zh 都算中文',
+  langFromTag('zh-TW') === 'zh' && langFromTag('zh-Hant-TW') === 'zh' && langFromTag('zh') === 'zh')
+check('其他語言一律落到英文', langFromTag('en-US') === 'en' && langFromTag('ja-JP') === 'en')
+check('沒有語言標籤 → 交給下一層決定', langFromTag('') === null && langFromTag(undefined) === null)
+
+/**
+ * 眼鏡字型缺字是**整行消失**（不是豆腐字），所以推到眼鏡上的每個字元
+ * 只允許 ASCII 可見字元與中日韓統一表意文字。全形標點、破折號、箭頭一律擋掉。
+ */
+const GLASSES_KEYS = ['tapWhenDone', 'go', 'rest', 'restOver'] as const
+function unsafeChars(s: string): string[] {
+  return [...s].filter(ch => {
+    const c = ch.codePointAt(0)!
+    return !(c >= 0x20 && c <= 0x7e) && !(c >= 0x4e00 && c <= 0x9fff)
+  })
+}
+for (const lang of LANGS) {
+  const strings = t(lang)
+  for (const key of GLASSES_KEYS) {
+    const bad = unsafeChars(strings[key])
+    check(`[${lang}] ${key} 只有 ASCII / 中日韓字`, bad.length === 0,
+      bad.length ? `違規字元 ${JSON.stringify(bad)}` : JSON.stringify(strings[key]))
+  }
+}
 
 // ---------- 狀態機自我檢查 ----------
 //

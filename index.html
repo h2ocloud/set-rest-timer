@@ -1,5 +1,6 @@
 <!doctype html>
-<html lang="zh-Hant">
+<!-- lang 由 main.ts 在解析出顯示語言後改寫；這裡的值只是 SSR 前的佔位 -->
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no" />
@@ -46,6 +47,7 @@
       .card { border: 1px solid var(--line); background: var(--panel); padding: 12px; }
       .label { color: var(--dim); font-size: 11px; letter-spacing: 0.16em; padding-bottom: 10px; }
       .presets { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+      .langs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
       .preset {
         appearance: none;
         border: 1px solid var(--line);
