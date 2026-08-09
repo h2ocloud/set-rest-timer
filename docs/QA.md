@@ -291,8 +291,9 @@ for p in $(pgrep -f "evenhub-simulator http://localhost:5176 --automation-port 9
 | I-5 | 舊設定（只有 `restSeconds`）讀進來不掉值、語言退回 `auto` | `npm run check` 設定層斷言 | **通過** |
 | I-6 | `zh-TW` / `zh-Hant-TW` / `zh` → 中文；其餘語言標籤 → 英文 | `npm run check` 語言斷言 | **通過** |
 | I-7 | 打包產物同時含兩種語言、且仍然零外部請求 | `grep` `dist/assets/*.js` | **通過**。中英字串各 1 份；外部 URL 0 筆 |
-| I-8 | 手機頁 `AUTO / 中文 / EN` 三顆按鈕實際切換 | — | **未驗**。模擬器的自動化只能對眼鏡送手勢，點不到 webview（同 §5 U-3） |
-| I-9 | 真機（G2）上的中文字寬與折行 | — | **未驗**。手上沒有 G2；pretext 的量測與模擬器渲染都只是近似 |
+| I-8 | 手機頁兩種語言的實際排版（含說明段落、語言選擇器） | `/api/screenshot/webview` → `shots/09-companion-zh.png` / `10-companion-en.png` | **通過**。英文說明長 1.6 倍仍在同一欄寬內自然斷行，沒有橫向捲動 |
+| I-9 | 手機頁 `AUTO / 中文 / EN` 三顆按鈕**點下去**會切換 | — | **未驗**。模擬器的自動化只能對眼鏡送手勢，點不到 webview（同 §5 U-3）。已驗的是三種語言解析結果都能正確渲染 |
+| I-10 | 真機（G2）上的中文字寬與折行 | — | **未驗**。手上沒有 G2；pretext 的量測與模擬器渲染都只是近似 |
 
 ### A.2 送審截圖（`~/Documents/EvenApps/store/EvenLift/`，皆為 576×288）
 
