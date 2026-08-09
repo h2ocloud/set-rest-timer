@@ -12,7 +12,7 @@ import { mountCompanion } from './companion'
 import { resolveLang, type Lang, type LangPref } from './i18n'
 
 /**
- * EvenLift — 組間休息計時，跑在 Even Realities G2 上。
+ * Set Rest Timer — 組間休息計時，跑在 Even Realities G2 上。
  *
  * v0.2.0 的範圍是一句話：**做完一組 tap 一下，休息倒數開始；到點畫面會叫你。**
  * 眼鏡上不記課表、不記組數、不算訓練量 —— 那些在 v0.1.0 都有，
@@ -196,14 +196,17 @@ function eventTypeOf(envelope?: { eventType?: OsEventTypeList }): OsEventTypeLis
 }
 
 const unsubscribe = bridge.onEvenHubEvent(event => {
-  if (!settings) return          // 容器已建立但設定還沒載完，先忽略輸入
   const sysType = eventTypeOf(event.sysEvent)
   const textType = eventTypeOf(event.textEvent)
 
-  // DOUBLE_CLICK 要在 CLICK 之前判，而且放最外層：不管從哪個信封來都得能離開
+  // DOUBLE_CLICK 要在 CLICK 之前判，放最外層，而且**排在 settings 就緒之前**：
+  // handler 註冊完到 `await loadSettings()` 回來之間有一段空窗，KV 走手機端來回，
+  // 真機上不保證多快、卡住就再也不回來。退出不需要 settings，這段期間雙擊照樣要能離開
+  // ——「雙擊沒反應」是官方 rubric 的自動退件項。
   if (sysType === OsEventTypeList.DOUBLE_CLICK_EVENT || textType === OsEventTypeList.DOUBLE_CLICK_EVENT) {
     bridge.shutDownPageContainer(1); return
   }
+  if (!settings) return          // 容器已建立但設定還沒載完，其餘輸入先忽略
   // 上下滑**不改變任何狀態**（v0.2.0 砍掉；見 SA.md §5）—— 滑錯不該有任何後果。
   // 但仍然走 tick()：它是一個真實輸入，代表人正在看，畫面該補到當下而不是停在
   // 心跳被掛起前的那一幀。順帶讓 QA 有辦法在不改變狀態的前提下取到畫面。

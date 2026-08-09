@@ -36,7 +36,7 @@ export function mountCompanion(
   root.innerHTML = `
     <main class="term">
       <div class="row">
-        <span class="brand">EVENLIFT</span>
+        <span class="brand">SET REST TIMER</span>
         <span id="restnow" class="dim"></span>
       </div>
 

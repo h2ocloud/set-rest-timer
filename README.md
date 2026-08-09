@@ -1,4 +1,4 @@
-# EvenLift
+# Set Rest Timer
 
 組間休息計時，跑在 **Even Realities G2** 上。手握槓鈴、視線不方便離開時，
 「還剩幾秒休息」掛在視野裡，不用解鎖手機。
