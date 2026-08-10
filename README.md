@@ -1,221 +1,145 @@
 # Set Rest Timer
 
-組間休息計時，跑在 **Even Realities G2** 上。手握槓鈴、視線不方便離開時，
-「還剩幾秒休息」掛在視野裡，不用解鎖手機。
+**Rest between sets without picking up your phone.**
 
-**一句話講完**：做完一組 tap 一下，休息倒數開始；到點畫面會亮起來叫你。
+A rest timer for [Even Realities G2](https://www.evenrealities.com/) smart glasses. Finish a
+set, tap once, and the countdown runs in your field of view. When the rest is over the display
+lights up in front of you — no unlocking a phone, no looking for somewhere to put it down
+between machines.
 
-**全程零外部相依**：沒有 API、沒有金鑰、沒有後端。設定存在手機本機，計時器在前端跑，
-飛航模式下功能完全相同。
-
----
-
-## v0.3.0 — 中英雙語（把 `app.json` 的宣告補實）
-
-`app.json` 從第一版就寫著 `supported_languages: ["en", "zh"]`，但字串是寫死的：
-眼鏡端全是英文、手機端全是中文，**兩種語言各只有一半**。這一版把字串抽成
-`src/i18n.ts`（兩份表 + 一個 `t()`，沒有 i18n 套件），兩個介面都補齊。
-
-- **語言怎麼決定**：`?lang=` 覆寫（QA／截圖用）→ 手機頁選的偏好 → 系統語言 → 英文。
-  ⚠️ **SDK 沒有 locale API**（0.0.13 的 `index.d.ts` 只有 `UserInfo.country`＝帳號國別，
-  不是 UI 語言），所以「系統語言」只能問 WebView 的 `navigator.language`；
-  手機頁另外給了 `AUTO / 中文 / EN` 三顆按鈕，存在既有的設定裡。
-- **不能只換字串**：眼鏡字型是比例字型，實測 pretext ——中日韓字 20px、ASCII 大寫約 14px、
-  空白 5px。同一句話換個語言，寬度與折行都會變，所以 `npm run check`
-  **兩種語言各跑一遍全部畫面**的像素／行數斷言。
-- **眼鏡端字元受限**：G2 字型缺 emoji 與大部分符號，而且缺字是**整行消失**不是豆腐字。
-  `npm run check` 會逐字檢查眼鏡端字串只含 ASCII 可見字元與中日韓字。
-- 功能沒有變動：狀態機、幾何、時間常數、手勢都和 v0.2.0 一模一樣。
-
----
-
-## v0.2.0 — 這一版是「刪」出來的
-
-v0.1.0 上架後 Howard 實際戴著用過，回饋只有一句：**「組間休息那個有點太複雜，簡化一點。」**
-
-砍掉的東西：
-
-| 砍掉 | 為什麼 |
+| | |
 |---|---|
-| 整個課表系統（動作／組數／次數／重量／三份預設課表／增刪編輯） | 它不會改變眼鏡上該顯示什麼。**課表是腦中或紙上的東西，不是計時器的輸入** |
-| 組數統計、訓練量、場次總結、`DONE` 畫面 | 一個總結畫面拉出了兩個狀態、四個資料結構和一條 bug |
-| `HOLD` 暫停／繼續 | 它讓 tap 有五種意思。想多休就不要 tap，提示自己會收 |
-| `IDLE` 開始畫面、session 續跑、RESET | 沒有課表就沒有「一場訓練」，也就沒有「開始」 |
-| 上滑（撤銷）、下滑（跳過） | 沒有紀錄可撤；跳過休息併進 tap |
-| 「下一組是什麼」提示行 | 槓片就在他手上 |
-| `bigdigit.ts` + `BIG_DIGITS` 開關 | 70 行永遠是 `false` 的死碼，代價是每個幾何常數都要寫成三元運算 |
+| Package id | `com.howard.evenlift` |
+| Version | 0.4.0 |
+| Permissions | **none** — `"permissions": []` in `app.json` |
+| Network | none; works in airplane mode |
+| Languages | English, Traditional Chinese |
+| Licence | MIT |
+| Privacy & terms | https://h2ocloud.github.io/set-rest-timer/ |
 
-留下來的：**三階段視覺提示**（沒有喇叭，這是硬需求）、**絕對 deadline + `catchUp()`**
-（SDK 會把計時器整個掛起，這是硬事實）、**超休計時**（把「錯過」變成看得到的資料）。
+## Status
 
-數字上：狀態 6→3、手勢 4→1（＋系統級雙擊）、設定項 5→1、
-`interface` 6→1、狀態變數 8→2、main 4 行→3 行、`src/` 總行數 1 326→636（−52%）。
+**In Review on the Even Hub. Not yet published to the public store.** It runs today by
+sideloading the build onto your own glasses (see [Build](#build)). Version numbers, screens
+and the privacy page here describe the build that was submitted.
 
-完整論證：[docs/SA.md §5](docs/SA.md)。
+## What it runs on
 
----
+This is **not a native app**. An Even Realities G2 application is a web page that runs inside
+a WebView in the Even companion app on your phone; the phone drives the glasses over
+Bluetooth. So the project is plain TypeScript + Vite, and it produces two surfaces from one
+codebase:
 
-## 一分鐘上手
+- **The glasses display** — 576 × 288, 4-bit greyscale (16 levels), monochrome green
+  waveguide. No speaker and no camera on G2, so every cue has to be visual. Input is limited
+  to a touch bar on the temple: single tap, double tap (system-level exit), and swipes.
+- **The phone page** — the settings surface, shown inside the Even app.
+
+Because the display is small and the glasses cannot beep, the timer uses a three-stage visual
+cue instead of a sound, and the last ten seconds flash so you can get back into position.
+
+## Screens
+
+Glasses display, 576 × 288, captured from the official simulator.
+
+| Idle — tap to start | Rest running |
+|---|---|
+| ![Idle](screenshots/en-01.png) | ![Rest running](screenshots/en-02.png) |
+
+| Final ten seconds (flashing) | Time is up |
+|---|---|
+| ![Final seconds](screenshots/en-03.png) | ![Alert](screenshots/en-04.png) |
+
+## Build
+
+Requires Node 18+. The Even Realities SDK, CLI and simulator come from npm as normal
+dependencies.
 
 ```bash
 npm install
-npm run dev        # Vite :5176
-npm run check      # tsc + 12 個畫面 × 2 語言的版面像素量測 + 設定層／語言／狀態機斷言
+npm run dev        # Vite dev server on :5176
+npm run check      # tsc + layout assertions (12 screens × 2 languages, pixel-measured)
+npm run build      # tsc --noEmit && vite build  -> dist/
+npx evenhub pack app.json dist -o SetRestTimer.ehpk
 ```
 
-模擬器（`?lang=` 可以指定語言，手機頁的按鈕在模擬器上點不到）：
+Run it in the official simulator (`?lang=` forces a language; the phone-page buttons are not
+clickable in the simulator):
 
 ```bash
 npx evenhub-simulator "http://localhost:5176/?lang=en" --automation-port 9803
 ```
 
-實機側載：`npx evenhub qr --url http://<內網 IP>:5176`，手機用 Even app 掃 QR。
+To try it on real glasses, serve the dev build on your LAN and pair over QR:
 
-打包：`npx evenhub pack app.json dist -o EvenLift.ehpk`
-
----
-
-## 操作
-
-眼鏡上只有一個主動線手勢。
-
-| | 等你 tap（`READY`） | 倒數中（`REST`） | 到點提示（`ALERT`） |
-|---|---|---|---|
-| **tap** | **我做完一組了** → 開始倒數 | 我要上場了 → 收掉倒數 | 我要上場了 → 收掉提示 |
-| **雙擊** | 離開 | 離開 | 離開 |
-| **上／下滑** | 不動作（只把畫面補到當下） | 同左 | 同左 |
-
-**主動線是一組一個 tap**：到點提示 12 秒後自己收，不需要按掉。
-休息中 tap 是捷徑（提早上場），不是必經。
-
-唯一會改變行為的設定是**休息幾秒**，在手機 companion 頁：五個預設鈕
-（0:45 / 1:00 / 1:30 / 2:00 / 3:00）加一個自訂輸入框。更衣室裡只要做這一步。
-同一頁下方另有語言（`AUTO / 中文 / EN`），只換字不改行為，預設跟隨手機系統語言。
-
----
-
-## 這支 app 的核心問題：G2 沒有喇叭
-
-休息結束需要通知，但**沒有喇叭、沒有震動、不能疊層、BLE 每秒最多換一次畫面**，
-而且必須假設使用者根本沒在看螢幕（他在換槓片、在喝水、在跟人講話）。
-
-能用的槓桿只有三個：**發亮面積**、**時間節奏**、**持續存在**。
-「把數字放大」不在裡面——文字容器沒有字級，而影像容器做得到大字卻做不到 1 Hz
-（官方 image 模板明載 BLE 約 0.5–2 s 一幀，倒數慢一倍就是壞掉）。
-
-所以倒數不是均質的，畫面的亮度預算隨注意力需求升壓：
-
-```
-剩餘        90s ──────────────── 10s ───────── 0s ────────── +12s
-階段        A 平靜                B 預備        C 到點         自動收斂
-發亮面積    遞減 ↘               震盪 ↕        最大 ██        回到 A 的水準
+```bash
+npx evenhub qr --url http://<your-lan-ip>:5176
 ```
 
-```
-階段 A                              階段 C（1 Hz 閃，持續 12 秒）
-┌────────────────────────────┐      ████████████████████████████  ← head 常亮
-│                            │      ┌────────────────────────────┐
-│            1:28            │      │ ########################## │  ← 閃
-│  ####################      │      │        >>   GO   <<        │  ← 常駐可讀
-└────────────────────────────┘      │ ########################## │  ← 閃
-   ↑ 進度條縮短：到點前發亮面積      └────────────────────────────┘
-     是整場最低 → 落差最大          ████████████████████████████  ← foot 常亮
-```
+then scan the QR code with the Even app on your phone.
 
-用「框」不用「填滿」：波導片上的滿版亮塊會實質遮蔽視野，健身房裡那是安全問題。
-提示 12 秒後自動收斂；如果**放到收斂都沒被理會**，畫面會留下 `REST OVER +1:40`
-——錯過不會被靜靜吃掉，會變成看得到的資料。（tap 掉提示就不記，人已經回來了。）
+`.ehpk` packages are build artifacts and are not committed to this repository.
 
-> v0.2.0 沒有動這一節的任何參數。四條 27 px 的全寬亮帶、1 Hz、12 秒，1:1 保留。
-> 簡化的是操作，不是提示強度。
+## Controls
 
-完整論證：[docs/UIUX.md §4](docs/UIUX.md)。
+One gesture on the glasses: **tap** always moves to the next stage — from ready it starts the
+rest countdown, during a rest it ends the rest early, and on the alert it dismisses it and
+returns to ready. So one set costs exactly one tap. **Double tap** is the system-level exit.
+The rest interval is set once on the phone
+page. There are no routines, no stats and no training log — deliberately; the design notes in
+[`docs/NOTES-zh.md`](docs/NOTES-zh.md) explain what was removed and why.
 
----
+## Privacy
 
-## 計時器：單一心跳 + 絕對 deadline
+The application makes no network connections and collects nothing. The only value it stores is
+your chosen rest interval, kept in the app's own storage on your phone and removed when you
+uninstall it. Full text: https://h2ocloud.github.io/set-rest-timer/
 
-```ts
-window.setInterval(tick, 200)      // 全 app 只有這一個 timer
+## Documentation
 
-function catchUp(now = Date.now()) {
-  if (state === 'REST'  && restEndsAt > 0 && now >= restEndsAt)  state = 'ALERT'
-  if (state === 'ALERT' && now - restEndsAt >= ALERT_MS) {
-    overFrom = restEndsAt          // 超休從「應該結束的那刻」起算
-    state = 'READY'
-  }
-}
-function tick() { catchUp(); render() }
-function tap()  { catchUp(); /* …再依 state 決定往哪走… */ }
-```
+The design documents are written in Traditional Chinese and kept as they were during
+development, including the parts that record mistakes.
 
-所有時間狀態都是**絕對 epoch ms**，不是剩餘毫秒累減。這一個決定解掉四件事：
-不會累積漂移、心跳被節流甚至掛起都不影響正確性、切 app 回來不用補算、不需要世代號。
-
-`catchUp()` 掛在每個輸入之前不是保險，是必要的：SDK 用 ShadowTimers 包住 `setInterval`，
-app 不在前景時會**整個掛起**。本版實測畫面停格 28.5 秒之後的第一個 tap，
-`catchUp()` 一次補完 `REST → ALERT → READY`，超休起點正確——沒有漏拍、沒有停在舊狀態。
-
-> `restEndsAt` 同時也是 `ALERT` 的起點，所以 v0.1.0 的 `alertFrom` 砍掉了（兩者永遠相等）。
-
----
-
-## 版面
-
-```
- y=0 ──────────────── 淨空 60px（G2 舒適視區偏下）
-  head   平常空的；ALERT 時整條亮起                          y=60  h=47   1 行
-  main   ① 閃爍橫列（平靜時空著）
-         ② 「現在該做什麼」← 永遠在同一個 y                   y=114 h=101  3 行
-         ③ 次要資訊（進度條／閃爍橫列／超休）
-  foot   REST 1:30                              19:44       y=220 h=47   1 行
- y=288 ─────────────── 淨空 21px
-```
-
-- **main 永遠 3 行、槽位固定**，不足補空行。行數一變整塊就上下跳，戴著看要反覆重新對焦。
-- **head 平常留白是刻意的**：「上面突然多出一條亮帶」本身就是訊號。
-- **foot 時鐘只到分鐘**：省 BLE，而且會動的東西會偷走本來要給倒數的注意力。
-- 容器高度一律 `行數×27 + 2×padding + 4`，不留那個 `+4` 會少算一行 → 真機長出 LVGL 捲軸。
-- 眼鏡端**只用 ASCII**（`# > < : +` 與英數字）。中文只在手機頁，而且使用者輸入不會被送到眼鏡上。
-
----
-
-## 檔案
-
-| 檔案 | 內容 |
+| File | Contents |
 |---|---|
-| `src/main.ts` | 狀態機（3 狀態 / 1 手勢）、心跳、事件解析、推送佇列、開機流程 |
-| `src/screen.ts` | **純函式**：狀態快照 → head/main/foot 三個字串 |
-| `src/layout.ts` | LVGL 排版工具（置中、三段對齊、進度條、全寬橫列），寬度全走 `pretext` |
-| `src/settings.ts` | 設定 `restSeconds` / `lang`：正規化、夾範圍、KV 讀寫 |
-| `src/i18n.ts` | zh-TW / en 兩份字串表、`t()`、語言解析（`?lang=` → 偏好 → 系統 → en） |
-| `src/companion.ts` | 手機端：休息秒數選擇器、語言選擇器、TAP 鈕、眼鏡鏡像 |
-| `tools/preview.ts` | 離線渲染 + 像素量測 + 狀態機斷言（`npm run check`），補模擬器的兩個盲點 |
+| [`docs/SA.md`](docs/SA.md) | Requirements, scope decisions, what was cut and why |
+| [`docs/SD.md`](docs/SD.md) | Architecture, state machine, geometry, timing |
+| [`docs/UIUX.md`](docs/UIUX.md) | Layout, legibility measurements on the G2 font |
+| [`docs/QA.md`](docs/QA.md) | Test cases, screenshots, defects, and what was *not* verified |
+| [`docs/NOTES-zh.md`](docs/NOTES-zh.md) | The original development README / version history |
 
-## 文件
+## Licence
 
-| | |
-|---|---|
-| [docs/SA.md](docs/SA.md) | 新範圍、**砍掉什麼與為什麼（C-1..C-11）**、資料模型、11 項風險 |
-| [docs/SD.md](docs/SD.md) | 架構、塌下來之後的狀態機、容器座標表、計時器設計、大字為何連死碼一起刪 |
-| [docs/UIUX.md](docs/UIUX.md) | G2 限制下的設計決策、**無聲提示的完整論證**、三個畫面的版面稿 |
-| [docs/QA.md](docs/QA.md) | 13 條案例與實際結果、**心跳睡著時怎麼取畫面**、砍掉的案例對照、7 項未驗證項目 |
+MIT — see [LICENSE](LICENSE).
+
+Not affiliated with or endorsed by Even Realities. "Even Realities" and "G2" are the
+trademarks of their respective owner and are used here only to say what hardware this runs on.
 
 ---
 
-## 踩過的坑（給下一個人）
+## 繁體中文
 
-- **`CLICK_EVENT` 是 0，protobuf 省略零值** → 單擊的信封裡沒有 `eventType`。
-  預設值必須**在信封存在的前提下**解析，否則每個雜訊事件都會被當成單擊
-  ——在這支 app 上等於「每來一個雜訊就重開一次倒數」。
-- **模擬器 v0.7.1 起不畫捲軸** → 爆版在截圖上看不出來。只能靠 `npm run check` 的像素斷言擋。
-  v0.1.0 就是這樣抓到 `row()` 用 `round` 導致 557px 越線（上限 555px）的。
-- **模擬器心跳會被整個掛起**，而且把視窗拉到最前也不一定恢復。
-  取「由時間驅動」的畫面要靠輸入強制重繪——上下滑不改狀態但會 `tick()`，
-  那是唯一乾淨的重繪入口（配方見 QA.md §3）。
-- **截圖要比輸入慢一拍**：容器更新是非同步走 bridge 的，輸入後立刻截圖會拍到上一幀。
-- **改容器幾何後 HMR 不會重建容器**（`createStartUpPageContainer` 回 `1`），要完全重開模擬器。
-- 自動化送手勢的 JSON 欄位是 `{"action": …}` 不是 `{"type": …}`。
-- **收工只關自己的 port**：
-  `for p in $(pgrep -f "evenhub-simulator http://localhost:5176 --automation-port 9803"); do kill $p; done`
-  別用 `pkill -f vite` / `pkill -f evenhub-simulator`，同機可能有別人的 session。
+**組間休息不用再掏手機。**
+
+跑在 [Even Realities G2](https://www.evenrealities.com/) 智慧眼鏡上的組間休息計時器。做完一組
+輕點一下就開始倒數，時間到畫面直接在眼前亮起來提醒你——不必解鎖手機，也不必在器材之間找地方
+放手機。最後十秒會閃動，讓你有時間回到定位。
+
+**這不是原生 app。** G2 的應用程式是一個網頁，跑在手機 Even app 的 WebView 裡，由手機透過藍牙
+驅動眼鏡顯示。所以整個專案就是 TypeScript + Vite，同一份程式碼產出兩個介面：眼鏡畫面
+（576×288、4-bit 灰階、單色綠波導）與手機設定頁。**G2 沒有喇叭也沒有相機**，所以提示只能是視覺的，
+這也是三階段視覺提示與最後十秒閃動的由來。
+
+- **狀態**：目前在 Even Hub **審查中（In Review）**，尚未在公開商店上架。想用的話請自行建置後
+  側載到自己的眼鏡上。
+- **權限**：`app.json` 的 `permissions: []`，完全不連網，飛航模式下功能相同。設定只存在手機本機，
+  移除 app 即刪除。
+- **操作**：眼鏡上只有一個主動線手勢——tap 開始休息倒數、再 tap 提早結束；double-tap 是系統級離開。
+  休息秒數在手機頁設定一次即可。沒有課表、沒有統計、沒有訓練紀錄，刪掉的理由寫在
+  [`docs/NOTES-zh.md`](docs/NOTES-zh.md)。
+- **建置**：`npm install` → `npm run build` → `npx evenhub pack app.json dist -o SetRestTimer.ehpk`。
+  模擬器 `npx evenhub-simulator "http://localhost:5176/?lang=zh" --automation-port 9803`。
+- **隱私政策與使用條款**：https://h2ocloud.github.io/set-rest-timer/
+- **授權**：MIT。與 Even Realities 無隸屬關係，亦未獲其背書。
+
+設計文件（`docs/` 底下的 SA／SD／UIUX／QA）全部是中文，維持開發當時的原貌，包含記錄失誤的段落。
